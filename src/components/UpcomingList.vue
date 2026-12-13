@@ -9,7 +9,7 @@ defineEmits(['select'])
 <template>
   <section class="sd-card">
     <h2>Next 7 days</h2>
-    <p class="sd-sub">Night shifts show the 6AM finish on the following day</p>
+    <p class="sd-sub">Night and overtime shifts end at 6AM the following day</p>
     <ul class="sd-up">
       <li v-for="d in days" :key="d.key">
         <button type="button" class="sd-up__row" :class="{ sel: d.key === selectedKey }" @click="$emit('select', d.date)">

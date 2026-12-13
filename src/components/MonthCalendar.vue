@@ -47,7 +47,7 @@ defineEmits(['select', 'prev', 'next'])
       <li v-for="s in LEGEND" :key="s.code" :class="'k-' + s.key">
         <span class="sd-swatch">{{ s.short }}</span>{{ s.key === 'off' ? 'Day off' : s.title + ' ' + s.range }}
       </li>
-      <li><span class="sd-swatch sd-swatch--carry">☾–6A</span>Night shift still running in the morning</li>
+      <li><span class="sd-swatch sd-swatch--carry">☾–6A</span>Overnight shift still running in the morning</li>
     </ul>
   </section>
 </template>
