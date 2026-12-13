@@ -1,0 +1,1 @@
+import{r,b as t}from"./index-64498ce9.js";const a=r("Share",{web:()=>t(()=>import("./web-172be1fb.js"),["./web-172be1fb.js","./index-64498ce9.js","./index-284e18b6.css"],import.meta.url).then(e=>new e.ShareWeb)});export{a as Share};
