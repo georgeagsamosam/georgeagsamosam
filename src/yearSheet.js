@@ -8,6 +8,7 @@
 //    with a page break before each month.
 //  - "Daily Codes": the Daily layout using the original rotation codes, with
 //    a separate column for shifts carried over from the previous day.
+//  - One matching rotation-code tab per month, with the same pay cut-offs.
 // Weeks run Sunday to Saturday (like the dashboard calendar). Sundays are red
 // and each week starts with a heavier divider line.
 
@@ -149,30 +150,43 @@ const LAST_COL = COL_TOTALS + 2
 const BLOCK_FIRST = 4 // first cut-off block starts on this row (0-based)
 const BLOCK = 2 + CREW.length + 1 // header + weekday row + crew rows + spacer
 
-function addMonthSheet(wb, year, month) {
-  const ws = wb.addSheet(month.name)
+function addMonthSheet(wb, year, month, { codes = false } = {}) {
+  const name = codes ? `${month.name.slice(0, 3)} Codes` : month.name
+  const ws = wb.addSheet(name)
+  const set = (row, col, value, style) => {
+    if (!codes) return ws.set(row, col, value, style)
+    const plain = { ...style, color: '202020' }
+    delete plain.fill
+    if (plain.border) plain.border = 'CFCFCF'
+    if (plain.edges) {
+      plain.edges = Object.fromEntries(
+        Object.entries(plain.edges).map(([edge, line]) => [edge, { ...line, color: '858585' }]),
+      )
+    }
+    return ws.set(row, col, value, plain)
+  }
 
   ws.width(0, 13)
   for (let c = 1; c <= SLOTS; c++) ws.width(c, 6.4)
   for (let c = COL_TOTALS; c <= LAST_COL; c++) ws.width(c, 7)
 
-  ws.set(0, 0, `${month.name} ${year}`, { bold: true, size: 16, color: INK }).height(0, 28)
-  ws.set(0, 6, 'Shift Schedule', { bold: true, size: 11, color: MUTED, align: 'right' })
+  set(0, 0, `${month.name} ${year}`, { bold: true, size: 16, color: INK }).height(0, 28)
+  set(0, 6, codes ? 'Shift Codes' : 'Shift Schedule', { bold: true, size: 11, color: MUTED, align: 'right' })
   ws.merge(0, 0, 0, 5).merge(0, 6, 0, LAST_COL)
 
   // legend: one coloured box per shift, 3 day-columns wide each
-  ws.set(1, 0, 'Legend', { bold: true, color: MUTED })
+  set(1, 0, 'Legend', { bold: true, color: MUTED })
   LEGEND.forEach((s, i) => {
     const c = 1 + i * 3
-    const text = s.key === 'off' ? 'OFF  Day off' : s.key === 'ot' ? `OT  ${s.range} overtime` : `${s.short}  ${s.range}`
-    for (let k = 0; k < 3; k++) ws.set(1, c + k, k ? null : text, shiftStyle(s.key, { size: 9 }))
+    const text = codes ? (s.range ? `${s.code}  ${s.range}` : '0  No new shift') : s.key === 'off' ? 'OFF  Day off' : s.key === 'ot' ? `OT  ${s.range} overtime` : `${s.short}  ${s.range}`
+    for (let k = 0; k < 3; k++) set(1, c + k, k ? null : text, shiftStyle(s.key, { size: 9 }))
     ws.merge(1, c, 1, c + 2)
   })
-  ws.set(1, 16, 'Sun', { bold: true, size: 9, fill: SUN_FILL, color: SUN_TEXT, border: GRID, align: 'center' })
-  ws.set(1, 17, '= Sunday, new week', { italic: true, size: 9, color: MUTED })
+  set(1, 16, 'Sun', { bold: true, size: 9, fill: SUN_FILL, color: SUN_TEXT, border: GRID, align: 'center' })
+  set(1, 17, '= Sunday, new week', { italic: true, size: 9, color: MUTED })
   ws.merge(1, 17, 1, LAST_COL)
   ws.height(1, 20)
-  ws.set(2, 0, 'Night (10PM) and overtime (2PM) both finish at 6AM the next day.', { italic: true, size: 9, color: MUTED })
+  set(2, 0, codes ? '39 (night) and 13* (overtime) finish at 6 AM the next day.' : 'Night (10PM) and overtime (2PM) both finish at 6AM the next day.', { italic: true, size: 9, color: MUTED })
   ws.merge(2, 0, 2, LAST_COL)
   ws.height(3, 8)
 
@@ -180,14 +194,14 @@ function addMonthSheet(wb, year, month) {
     const r = BLOCK_FIRST + i * BLOCK
 
     // header: cut-off label, day numbers (Sundays in red), totals
-    ws.set(r, 0, cut.label, { ...headStyle, align: 'left' })
-    ws.set(r + 1, 0, cut.n === 1 ? '1st cut-off' : '2nd cut-off', {
+    set(r, 0, cut.label, { ...headStyle, align: 'left' })
+    set(r + 1, 0, cut.n === 1 ? '1st cut-off' : '2nd cut-off', {
       italic: true, size: 8, color: MUTED, fill: 'F1F5F9', border: GRID,
     })
     for (let s = 0; s < SLOTS; s++) {
       const day = cut.days[s]
       const c = 1 + s
-      ws.set(r, c, day ? day.day : null, { ...headStyle, ...(day?.sunday ? { fill: SUN_RED, border: SUN_RED } : {}), ...weekEdge(day) })
+      set(r, c, day ? day.day : null, { ...headStyle, ...(day?.sunday ? { fill: SUN_RED, border: SUN_RED } : {}), ...weekEdge(day) })
       const wd = !day
         ? { fill: 'F8FAFC', border: GRID }
         : day.sunday
@@ -195,25 +209,25 @@ function addMonthSheet(wb, year, month) {
           : day.saturday
             ? { bold: true, fill: SAT_FILL, color: INK }
             : { fill: 'F1F5F9', color: MUTED }
-      ws.set(r + 1, c, day ? day.weekday : null, { size: 9, border: GRID, align: 'center', ...wd, ...weekEdge(day) })
+      set(r + 1, c, day ? day.weekday : null, { size: 9, border: GRID, align: 'center', ...wd, ...weekEdge(day) })
     }
     ;['Days', 'Night', 'OT'].forEach((t, k) => {
-      ws.set(r, COL_TOTALS + k, t, { ...headStyle, size: 9 })
-      ws.set(r + 1, COL_TOTALS + k, null, { fill: 'F1F5F9', border: GRID })
+      set(r, COL_TOTALS + k, t, { ...headStyle, size: 9 })
+      set(r + 1, COL_TOTALS + k, null, { fill: 'F1F5F9', border: GRID })
     })
     ws.height(r, 20).height(r + 1, 18)
 
     cut.crew.forEach((p, k) => {
       const row = r + 2 + k
-      ws.set(row, 0, p.name, { bold: true, color: INK, border: GRID })
+      set(row, 0, p.name, { bold: true, color: INK, border: GRID })
       for (let s = 0; s < SLOTS; s++) {
         const day = cut.days[s]
         const cell = p.cells[s]
-        if (cell) ws.set(row, 1 + s, cell.short, shiftStyle(cell.key, weekEdge(day)))
-        else ws.set(row, 1 + s, null, { fill: 'F8FAFC', border: GRID })
+        if (cell) set(row, 1 + s, codes ? cell.code : cell.short, shiftStyle(cell.key, weekEdge(day)))
+        else set(row, 1 + s, null, { fill: 'F8FAFC', border: GRID })
       }
       ;[p.workDays, p.nights, p.overtime].forEach((v, t) =>
-        ws.set(row, COL_TOTALS + t, v, { bold: t === 0, color: t === 0 ? INK : MUTED, border: GRID, align: 'center' }),
+        set(row, COL_TOTALS + t, v, { bold: t === 0, color: t === 0 ? INK : MUTED, border: GRID, align: 'center' }),
       )
       ws.height(row, 24)
     })
@@ -224,7 +238,7 @@ function addMonthSheet(wb, year, month) {
     landscape: true,
     fitWidth: true,
     onePage: true,
-    footer: `&LShift Schedule ${year}&R${month.name} ${year}`,
+    footer: `&LShift Schedule ${year}&R${name} ${year}`,
   }
 }
 
@@ -337,10 +351,12 @@ function addPatternCodesSheet(wb, year) {
 /** The whole-year workbook as .xlsx bytes. */
 export function buildYearWorkbook(year) {
   const wb = new Workbook()
-  yearRoster(year).forEach((month) => addMonthSheet(wb, year, month))
+  const months = yearRoster(year)
+  months.forEach((month) => addMonthSheet(wb, year, month))
   addDailySheet(wb, year)
   addPatternCodesSheet(wb, year)
   addDailySheet(wb, year, { codes: true })
+  months.forEach((month) => addMonthSheet(wb, year, month, { codes: true }))
   return wb.toBytes()
 }
 

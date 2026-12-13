@@ -107,6 +107,9 @@ describe('workbook file', () => {
     expect(text).toContain('<sheet name="Daily"')
     expect(text).toContain('<sheet name="Pattern Codes"')
     expect(text).toContain('<sheet name="Daily Codes"')
+    for (const month of yearRoster(2026)) {
+      expect(text).toContain(`<sheet name="${month.name.slice(0, 3)} Codes"`)
+    }
     expect(text).toContain('Rodelio')
   })
 })

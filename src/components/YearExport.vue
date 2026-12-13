@@ -32,8 +32,8 @@ const download = async () => {
     <div class="sd-export__text">
       <h2>Year spreadsheet</h2>
       <p class="sd-sub">
-        Every crew member's shifts for the whole year: one tab per month, split into the
-        1–15 and 16–end cut-offs, plus a day-by-day list. Each month prints on its own page.
+        Every crew member's shifts for the whole year, with monthly and daily tabs in both
+        shift-label and rotation-code formats. Each monthly tab prints on its own page.
         Open it in Google Sheets (File → Import → Upload) or Excel.
       </p>
     </div>
