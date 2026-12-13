@@ -124,3 +124,19 @@ describe('shift strip', () => {
     expect(hoursFrom(new Date(2026, 10, 20), new Date(2026, 10, 23, 13, 30))).toBe(3 * 24 + 13.5)
   })
 })
+
+describe('overnight overtime', () => {
+  it('counts the entire 2PM–6AM shift and carries it into the next day', () => {
+    const from = new Date(2026, 0, 1)
+    const day = Array.from({ length: 56 }, (_, i) => addDays(from, i))
+      .find((date) => getSched(date, 0) === '13*')
+    const next = addDays(day, 1)
+    const at = (date, hour) => new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour)
+    expect(dayInfo(day, 0).spill).toBe(true)
+    expect(getStatus(0, at(day, 14)).current.code).toBe('13*')
+    expect(getStatus(0, at(next, 5)).current.end).toEqual(at(next, 6))
+    expect(getStatus(0, at(next, 6)).current?.code).not.toBe('13*')
+    expect(dayInfo(next, 0).carryShift.key).toBe('ot')
+    expect(dayTimeline(next, 0)[0].segments[0]).toMatchObject({ key: 'ot', kind: 'carry', width: 25 })
+  })
+})
