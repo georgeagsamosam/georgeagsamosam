@@ -99,12 +99,42 @@ describe('workbook file', () => {
     const bytes = buildYearWorkbook(2026)
     expect([...bytes.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04])
     const text = new TextDecoder().decode(bytes)
-    for (const part of ['[Content_Types].xml', 'xl/workbook.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', 'xl/worksheets/sheet13.xml']) {
+    for (const part of ['[Content_Types].xml', 'xl/workbook.xml', 'xl/styles.xml', 'xl/sharedStrings.xml', 'xl/worksheets/sheet13.xml', 'xl/worksheets/sheet14.xml', 'xl/worksheets/sheet15.xml']) {
       expect(text).toContain(part)
     }
     expect(text).toContain('<sheet name="January"')
     expect(text).toContain('<sheet name="December"')
     expect(text).toContain('<sheet name="Daily"')
+    expect(text).toContain('<sheet name="Pattern Codes"')
+    expect(text).toContain('<sheet name="Daily Codes"')
     expect(text).toContain('Rodelio')
+  })
+})
+
+it('shows overnight OT in the daily workbook text and carryover', () => {
+  const rows = yearDaily(2026)
+  const i = rows.findIndex((row) => getSched(row.date, 0) === '13*')
+  expect(rows[i].cells[0].text).toContain('OT 2PM–6AM')
+  expect(rows[i + 1].cells[0].text).toContain('(OT until 6AM)')
+})
+
+
+describe('daily codes', () => {
+  it('lists the exact codes and names in separate shift groups, with overnight carry separate', () => {
+    const rows = yearDaily(2028, { codes: true })
+    expect(rows).toHaveLength(366)
+    expect(rows.some((r) => r.date.getMonth() === 1 && r.day === 29)).toBe(true)
+    const order = ['4', '13', '39', '13*', '0']
+    for (const row of rows) {
+      const expected = CREW.map((p) => getSched(row.date, p.id))
+      expect(row.cells.map((cell) => cell.text)).toEqual(expected)
+      expect(row.byShift).toEqual(order.map((code) =>
+        CREW.filter((p, i) => expected[i] === code).map((p) => p.short).join(', ')))
+      const yesterday = addDays(row.date, -1)
+      expect(row.carry).toBe(CREW.flatMap((p) => {
+        const code = getSched(yesterday, p.id)
+        return code === '39' || code === '13*' ? [`${p.short} (${code})`] : []
+      }).join(', '))
+    }
   })
 })

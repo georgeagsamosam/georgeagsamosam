@@ -1,10 +1,7 @@
 // View-model helpers for the dashboard.
 //
-// The raw rotation (utils.js) stores one code per calendar day. The night
-// shift ('39', 10PM-6AM) starts on the day it is stored but ends at 6AM on the
-// NEXT day, so on that next day the person is still working from 12AM to 6AM
-// even though their code may say "Day Off". Everything here is built around
-// that: every day knows about the night shift carried over from yesterday.
+// Rotation codes identify the day a shift starts. Night and overtime both
+// finish the next morning, even if that morning is coded as a day off.
 
 import { getSched } from './utils.js'
 
@@ -20,7 +17,7 @@ export const CREW = [
 export const SHIFTS = {
   '4': { key: 'am', short: 'AM', title: 'Morning', range: '6AM–2PM', start: 6, end: 14 },
   '13': { key: 'pm', short: 'PM', title: 'Afternoon', range: '2PM–10PM', start: 14, end: 22 },
-  '13*': { key: 'ot', short: 'OT', title: 'Overtime', range: '2PM–10PM', start: 14, end: 22 },
+  '13*': { key: 'ot', short: 'OT', title: 'Overtime', range: '2PM–6AM', start: 14, end: 30 },
   '39': { key: 'nt', short: 'NT', title: 'Night', range: '10PM–6AM', start: 22, end: 30 },
   '0': { key: 'off', short: 'OFF', title: 'Day off', range: '', start: null, end: null },
 }
@@ -80,24 +77,26 @@ export const duration = (ms) => {
 /**
  * Everything about one person on one calendar day.
  *  - code/shift:   the shift that STARTS on this day
- *  - carry:        true when last night's night shift is still running (12AM-6AM)
+ *  - carry:        true when yesterday's overnight shift continues this morning
  *  - spill:        true when this day's shift runs past midnight into tomorrow
  */
 export function dayInfo(date, idx) {
   const code = getSched(date, idx)
-  const carry = getSched(addDays(date, -1), idx) === '39'
-  return { code, shift: SHIFTS[code], carry, spill: code === '39', works: code !== '0' }
+  const shift = SHIFTS[code]
+  const previousShift = SHIFTS[getSched(addDays(date, -1), idx)]
+  const carryShift = previousShift.end > 24 ? previousShift : null
+  return { code, shift, carry: Boolean(carryShift), carryShift, spill: shift.end > 24, works: code !== '0' }
 }
 
 // Human text lines for a day, e.g. for the timeline and the upcoming list.
 export function dayLines(date, idx) {
-  const { code, shift, carry, spill, works } = dayInfo(date, idx)
+  const { shift, carry, carryShift, spill, works } = dayInfo(date, idx)
   const lines = []
   if (carry) {
-    lines.push({ kind: 'carry', key: 'nt', text: 'Night shift until 6AM', note: 'from last night' })
+    lines.push({ kind: 'carry', key: carryShift.key, text: `${carryShift.title} shift until 6AM`, note: 'from yesterday' })
   }
   if (spill) {
-    lines.push({ kind: 'main', key: 'nt', text: `Night 10PM → 6AM ${weekdayShort(addDays(date, 1))}`, note: '' })
+    lines.push({ kind: 'main', key: shift.key, text: `${shift.title} ${shift.range} (ends ${weekdayShort(addDays(date, 1))})`, note: '' })
   } else if (works) {
     lines.push({ kind: 'main', key: shift.key, text: `${shift.title} ${shift.range}`, note: '' })
   } else {
@@ -161,7 +160,7 @@ export function dayTimeline(date, selectedIdx) {
     const info = dayInfo(date, person.id)
     const segments = []
     if (info.carry) {
-      segments.push({ key: 'nt', kind: 'carry', left: 0, width: (6 / 24) * 100, label: '☾ → 6A' })
+      segments.push({ key: info.carryShift.key, kind: 'carry', left: 0, width: ((info.carryShift.end - 24) / 24) * 100, label: '☾ → 6A' })
     }
     if (info.works) {
       const s = info.shift
@@ -180,7 +179,7 @@ export function dayTimeline(date, selectedIdx) {
       initial: person.initials,
       isMe: person.id === selectedIdx,
       // colour the avatar by what they're doing most of the day; a carried-over night shift counts as night
-      key: info.works ? info.shift.key : info.carry ? 'nt' : 'off',
+      key: info.works ? info.shift.key : info.carryShift?.key ?? 'off',
       carry: info.carry,
       segments,
       lines: dayLines(date, person.id),
@@ -244,7 +243,7 @@ export function nowCardModel(idx, now) {
       key: current.shift.key,
       title: current.shift.title,
       range: current.shift.range,
-      badge: started ? 'Started yesterday 10PM' : '',
+      badge: started ? `Started yesterday ${clock(current.start).replace(':00 ', '')}` : '',
       detail: `Ends in ${duration(current.end - now)}`,
       detail2: `${clock(current.end)} ${relativeDay(startOfDay(current.end), today)}`,
       next: nextInfo,
